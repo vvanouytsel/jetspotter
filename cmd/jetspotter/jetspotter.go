@@ -65,15 +65,15 @@ func sendNotifications(aircraft []jetspotter.Aircraft, config configuration.Conf
 	return nil
 }
 
-func jetspotterHandler(alreadySpottedAircraft *[]jetspotter.Aircraft, config configuration.Config, isFirstRun bool) {
+func jetspotterHandler(alreadySpottedAircraft *[]jetspotter.Aircraft, config configuration.Config, isFirstRun bool) error {
 	aircraft, err := jetspotter.HandleAircraft(alreadySpottedAircraft, config)
 	if err != nil {
-		exitWithError(err)
+		return err
 	}
 
 	err = sendNotifications(aircraft, config)
 	if err != nil {
-		exitWithError(err)
+		return err
 	}
 
 	// If this is the first successful data fetch, signal that data is ready
@@ -86,6 +86,8 @@ func jetspotterHandler(alreadySpottedAircraft *[]jetspotter.Aircraft, config con
 			// Channel already has a value or no receivers yet, that's fine
 		}
 	}
+
+	return nil
 }
 
 func HandleJetspotter(config configuration.Config) {
@@ -105,8 +107,11 @@ func HandleJetspotter(config configuration.Config) {
 	isFirstRun := true
 
 	for {
-		jetspotterHandler(&alreadySpottedAircraft, config, isFirstRun)
-		if isFirstRun {
+		err := jetspotterHandler(&alreadySpottedAircraft, config, isFirstRun)
+		if err != nil {
+			// API errors are usually transient, so try again at the next interval instead of exiting
+			log.Printf("Something went wrong, retrying in %d seconds: %v", config.FetchInterval, err)
+		} else {
 			isFirstRun = false
 		}
 		time.Sleep(time.Duration(config.FetchInterval) * time.Second)
